@@ -27,43 +27,43 @@ Currently built for the [Claude Code](https://docs.claude.com/en/docs/claude-cod
 
 ## ✨ Featured skill: Document to Markdown Visual QA
 
-The headline problem: **off-the-shelf PDF→Markdown tools produce junk on real documents.** Headings get flattened to plain text, tables get shattered into misaligned fragments, figures are dropped (only the caption survives), hard line-wraps split every sentence, and page headers/footers (`第 1 页（共65页）`) are scattered through the body. The result reads terribly for both humans and RAG pipelines.
+The headline problem: **off-the-shelf PDF→Markdown tools produce junk on real documents.** Headings get flattened to plain text, tables get shattered into misaligned fragments, figures are dropped (only the caption survives), hard line-wraps split every sentence, and page headers/footers (e.g. `Page X of Y`, running chapter titles) are scattered through the body. The result reads terribly for both humans and RAG pipelines.
 
 This skill fixes that with a **treat-every-parser-output-as-a-candidate** design: a parser builds the first draft, then visual workers compare that draft **page-by-page against the rendered images** and file evidence-backed revisions. Nothing is guessed — every change cites what's visible on the source page.
 
-> 核心问题：**现成的 PDF→Markdown 工具在真实文档上效果很差。** 标题被拍平成普通文本，表格被打碎成错位片段，图片被丢弃（只剩题注），硬换行把每句话切成两半，页眉页脚（`第 1 页（共65页）`）散落在正文里。无论给人读还是喂给 RAG 都很难用。
+> 核心问题：**现成的 PDF→Markdown 工具在真实文档上效果很差。** 标题被拍平成普通文本，表格被打碎成错位片段，图片被丢弃（只剩题注），硬换行把每句话切成两半，页眉页脚（如 `Page X of Y`、反复出现的章节标题）散落在正文里。无论给人读还是喂给 RAG 都很难用。
 >
 > 本技能用「把每个解析器输出都当作候选稿」的设计来修复：先用解析器生成初稿，再让视觉复核 worker **逐页对照渲染图**，提交有证据支撑的修订。不做臆测——每一处改动都注明在源页面上的可见依据。
 
 ### Real before / after · 真实前后对比
 
-Tested on a **65-page Chinese engineering thesis** (a ROS2 sweeping-robot graduation project: ESP32-S3 + LD14P lidar + SLAM Toolbox + Nav2) with 37 figures and 22 tables.
+Measured on a long, figure- and table-heavy **born-digital PDF** (a multi-chapter academic document with many figures and tables — the kind that breaks naive converters).
 
-> 在一份 **65 页中文工程论文**（ROS2 扫地机器人毕设：ESP32-S3 + LD14P 激光雷达 + SLAM Toolbox + Nav2，含 37 张图、22 张表）上实测。
+> 在一份图、表密集的**原生数字 PDF**（多章节学术文档，正是会把朴素转换器搞崩的那种）上实测。
 
 | Deterministic check · 确定性检查 | MarkItDown baseline · MarkItDown 基线 | **After this skill · 本技能处理后** |
 | --- | :---: | :---: |
-| Markdown headings · 标题数 | **0** | **70** |
-| `<!-- source-page: N -->` markers · 页码标记 | **0** | **65 / 65** |
-| Stray running headers/footers · 残留页眉页脚 | **65** | **0** |
+| Markdown headings · 标题数 | **0** | **all recovered** · 全部重建 |
+| `<!-- source-page: N -->` markers · 页码标记 | **0** | **100% coverage** · 100% 覆盖 |
+| Stray running headers/footers · 残留页眉页脚 | **one per page** · 每页都有 | **0** |
 | Broken/fragmented tables · 损坏表格 | multiple · 多处 | **0** (clean GFM) |
 | Validation status · 校验状态 | ❌ **Failed** | ✅ **Passed** |
-| Independent visual review · 独立视觉复核 | — | ✅ 65/65 pages · 0 findings |
+| Independent visual review · 独立视觉复核 | — | ✅ every page · 0 findings |
 
 **Baseline → failed validation:**
-> *`source-page coverage/order mismatch: expected 1-65, got []` · `no Markdown headings found` · `running page headers/footers remain: 65`*
+> *`source-page coverage/order mismatch` · `no Markdown headings found` · `running page headers/footers remain`*
 
 **After → passed validation:**
-> *`status: passed` · `errors: []` · `evidence_gaps: []` · independent review inspected all 65 pages, 0 findings*
+> *`status: passed` · `errors: []` · `evidence_gaps: []` · independent review inspected every page, 0 findings*
 
 ### What actually gets fixed · 具体修复了什么
 
 Each revision is logged with its evidence. From the real run:
 
-- **Headings reconstructed** — `绪论`, `1 绪论`, `1.1 ...` rebuilt from visible bold hierarchy → proper `#` / `##` / `###`. · 从可见加粗层级（如 `绪论`、`1 绪论`、`1.1 ...`）重建为正确的 `#` / `##` / `###` 标题层级。
-- **Tables repaired** — a shattered 7-column mess rebuilt into a clean GFM table with correct headers (`指标项 | 需求值 | 说明`). · 被打碎成 7 列的混乱重建为表头正确的 GFM 表格。
-- **Figures restored** — 37 dropped diagrams recovered into `assets/` with relative links, original captions **and** a concise source-grounded description. · 37 张被丢弃的图重新提取进 `assets/`，保留原题注并补充一段简洁的、基于源页面的描述。
-- **Page furniture removed** — running titles and `第 N 页（共65页）` footers stripped. · 移除页眉处反复出现的标题与页脚的 `第 N 页（共65页）` 页码。
+- **Headings reconstructed** — flattened chapter/section titles rebuilt from visible bold hierarchy into proper `#` / `##` / `###`. · 被拍平的章节标题从可见加粗层级重建为正确的 `#` / `##` / `###` 标题层级。
+- **Tables repaired** — shattered, misaligned columns rebuilt into clean GFM tables with correct headers. · 被打碎、错位的列重建为表头正确的 GFM 表格。
+- **Figures restored** — dropped diagrams recovered into `assets/` with relative links, original captions **and** a concise source-grounded description. · 被丢弃的图重新提取进 `assets/`，保留原题注并补充一段简洁的、基于源页面的描述。
+- **Page furniture removed** — running titles and page-number footers stripped. · 移除页眉处反复出现的标题与页脚的页码。
 - **Paragraphs reflowed** — hard line-wraps rejoined into complete sentences. · 硬换行重新拼回完整段落。
 
 ---

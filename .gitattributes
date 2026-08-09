@@ -1,0 +1,12 @@
+# Normalize line endings: text files stored as LF in the repo.
+* text=auto eol=lf
+
+# Binary asset types that must never be converted.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.webp binary
+*.pdf  binary
+*.ico  binary
+*.zip  binary

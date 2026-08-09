@@ -1,0 +1,57 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+ENV/
+
+# --- Tooling caches / state ---
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.dmypy.json
+dmypy.json
+
+# --- OS noise ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Editor ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Skill runtime artifacts (these are generated per-run, never commit) ---
+markdown-output/
+.work/
+*.work/
+**/page-text/
+**/pages/
+**/extracted-assets/
+**/parser-candidates/
+**/review-units/
+**/assets/
+document.raw.md
+document.reviewed.md
+document.qa.md
+document.qa.json
+document.manifest.json
+*.manifest.json
+manifest.snapshot.json
+render-index.json
+extracted-images.json
+independent-review.json
+*.evidence-gap.*

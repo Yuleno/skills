@@ -1,201 +1,248 @@
 <div align="center">
 
-# Skills
+# Visual Doc2MD
 
-**Open-source agent skills for AI coding assistants** · **面向 AI 编程助手的开源技能集合**
+### Evidence-backed Markdown for humans and agents
 
-Currently built for the [Claude Code](https://docs.claude.com/en/docs/claude-code) skill format, portable to any agent that follows the same `SKILL.md` convention (e.g. Codex). · 目前面向 [Claude Code](https://docs.claude.com/en/docs/claude-code) 的技能格式构建，可移植到任何遵循同一 `SKILL.md` 约定的 Agent（如 Codex）。
+Convert PDF, Word, PowerPoint, and Excel files into visually reviewed Markdown — plus a text-complete version that agents can understand without seeing the original images.
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
-[![Made for Claude Code](https://img.shields.io/badge/Made%20for-Claude%20Code-blueviolet.svg)](https://docs.claude.com/en/docs/claude-code)
+把 PDF、Word、PowerPoint 和 Excel 转成经过视觉复核的 Markdown，并额外生成无需视觉能力也能理解图片与图表的 Agent 版本。
+
+[![License: MIT](https://img.shields.io/badge/license-MIT-22c55e.svg)](./LICENSE)
+[![Skill: Claude Code](https://img.shields.io/badge/skill-Claude%20Code-8b5cf6.svg)](https://docs.anthropic.com/en/docs/claude-code)
+[![Compatible: Codex](https://img.shields.io/badge/compatible-Codex-111827.svg)](https://openai.com/codex/)
+[![Formats](https://img.shields.io/badge/formats-PDF%20%7C%20DOCX%20%7C%20PPTX%20%7C%20XLSX-2563eb.svg)](#format-support)
+
+[Quick start](#quick-start) · [How it works](#how-it-works) · [Format support](#format-support) · [Outputs](#outputs) · [中文说明](#中文说明)
 
 </div>
 
 ---
 
-> **EN** · This repo collects self-contained, drop-in agent skills. Each folder under [`skills/`](./skills) is one skill with its own `SKILL.md`, `references/`, and `scripts/`. Copy a folder into your assistant's skills directory and it just works — no central registry, no build step.
->
-> **中文** · 本仓库收集开箱即用的 Agent 技能。[`skills/`](./skills) 目录下每个文件夹就是一个独立技能，自带 `SKILL.md`、`references/` 与 `scripts/`。把对应文件夹拷进你助手的技能目录即可直接使用——无需注册、无需构建。
+## Why Visual Doc2MD?
 
-## Skills · 技能列表
+Ordinary document converters stop after text extraction. That is where the difficult part begins:
 
-| Skill · 技能 | Description · 说明 |
+- headings become plain paragraphs;
+- tables lose columns, merged cells, or formulas;
+- slide reading order disappears;
+- diagrams and charts become inaccessible image links;
+- headers, footers, and page numbers leak into the body;
+- a conversion can look plausible while silently omitting information.
+
+Visual Doc2MD treats parser output as a **candidate**, not the truth. It checks format-native structure and rendered evidence, records every unresolved ambiguity, and produces two purpose-built documents:
+
+| Output | Designed for | Visual content |
+| --- | --- | --- |
+| `document.reviewed.md` | Humans and vision-capable agents | Preserves assets, captions, and source traceability |
+| `document.agent.md` | Text-only agents, RAG, and downstream automation | Replaces visual dependency with evidence-backed tables, Mermaid, or structured descriptions |
+
+### What makes it different
+
+- **Evidence-backed revisions** — changes must be supported by structural or visual evidence; uncertain content becomes an explicit Evidence Gap.
+- **Format-native review** — PDFs use pages, Word uses content blocks, PowerPoint uses slides and shapes, and workbooks use sheets and ranges.
+- **Text-complete Agent Markdown** — meaningful diagrams, charts, screenshots, and images receive a non-visual representation.
+- **Deterministic QA** — scripts validate coverage, source order, links, tables, object representations, worker ownership, and final review status.
+- **Resumable work** — source hashes, manifests, and bounded Review Units allow large documents to continue without starting over.
+- **Local-first rendering** — Microsoft Office, WPS Office, LibreOffice, and local PDF renderers are probed before use; remote visual routes require explicit approval.
+
+## Quick start
+
+### 1. Install the skill
+
+Clone this repository and copy the skill into your agent's skill directory:
+
+```bash
+git clone https://github.com/Yuleno/skills.git visual-doc2md-repo
+mkdir -p ~/.claude/skills
+cp -r visual-doc2md-repo/skills/visual-doc2md ~/.claude/skills/
+```
+
+PowerShell:
+
+```powershell
+git clone https://github.com/Yuleno/skills.git visual-doc2md-repo
+New-Item -ItemType Directory -Force "$HOME/.claude/skills" | Out-Null
+Copy-Item -Recurse "visual-doc2md-repo/skills/visual-doc2md" "$HOME/.claude/skills/"
+```
+
+For a project-local Claude Code installation, copy the same folder into `<your-project>/.claude/skills/`. For Codex or another agent that supports `SKILL.md`, copy [`skills/visual-doc2md`](./skills/visual-doc2md) into its configured skills directory.
+
+### 2. Install Python dependencies
+
+The skill reports missing packages and waits for permission; it does not install software automatically.
+
+```bash
+# Baseline conversion and PDF evidence
+python -m pip install markitdown pypdf pdfplumber pypdfium2
+
+# Office structural evidence
+python -m pip install python-docx python-pptx openpyxl xlrd
+
+# Windows Office/WPS automation
+python -m pip install pywin32
+```
+
+`PyMuPDF` or `pdftoppm` can replace `pypdfium2` as the PDF renderer.
+
+If MarkItDown is installed under a different Python from the one your agent started, Visual Doc2MD discovers compatible interpreters through `DOC2MD_PYTHON`, the Windows `py` launcher, PATH, and common installation locations. Preparation scripts can hand off automatically to the matching interpreter.
+
+### 3. Ask your agent
+
+Natural language is enough:
+
+```text
+Use $visual-doc2md to convert report.docx into Reviewed and Agent Markdown.
+Visually verify every source unit and report any evidence gaps.
+```
+
+```text
+用 $visual-doc2md 把 deck.pptx 转成 Reviewed Markdown 和无需视觉的 Agent Markdown，
+逐页复核并保留 speaker notes。
+```
+
+The skill coordinates preflight, extraction, rendering, parallel review, merging, and validation. You do not need to invoke each script manually.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A["PDF / DOCX / PPTX / XLSX / XLS"] --> B["Immutable MarkItDown baseline"]
+    A --> C["Format-native structural evidence"]
+    A --> D["Rendered visual evidence"]
+    B --> E["Bounded Review Units"]
+    C --> E
+    D --> E
+    E --> F["Evidence-backed review"]
+    F --> G["document.reviewed.md"]
+    G --> H["Deterministic Agent representations"]
+    H --> I["document.agent.md"]
+    G --> J["Deterministic QA + independent review"]
+    I --> J
+    J --> K["Passed / Needs Review / Failed"]
+```
+
+The workflow has eight guarded stages:
+
+1. **Preflight** — discover Python dependencies and probe the selected visual backend with a real export.
+2. **Baseline** — preserve the initial MarkItDown result as an immutable reference.
+3. **Adapt** — extract native blocks, slides, shapes, sheets, ranges, formulas, notes, and embedded objects.
+4. **Render** — create page, slide, or sheet evidence without modifying the source file.
+5. **Review** — assign every source unit to exactly one bounded worker.
+6. **Merge** — apply only evidence-backed revisions to Reviewed Markdown.
+7. **Derive** — generate Agent Markdown from the reviewed artifact and registered object representations.
+8. **Validate** — check both outputs independently and assign the worse status as the overall result.
+
+## Format support
+
+| Format | Support | Native review units | Notable handling |
+| --- | --- | --- | --- |
+| PDF | Supported | Pages | Page markers, figures, tables, formulas, code, headers/footers; schema-v1 cache compatibility |
+| DOCX | Supported | Main-story blocks | Headings, paragraphs, tables, inline images, section context, review-metadata inventory |
+| PPTX | Supported | Slides and shapes | Reading order, images, charts, tables, hidden slides, speaker notes in Agent Markdown |
+| XLSX | Supported | Sheet ranges and object anchors | Formulas and cached values, number formats, charts, images, hidden sheets/rows/columns |
+| XLS | Experimental | Sheet ranges | Displayed values and local rendering; formula text and drawing extraction remain limited |
+| DOC / PPT | Manual conversion | — | Convert an isolated copy to DOCX/PPTX first; automatic legacy conversion is not claimed |
+
+### Visual backends
+
+| Source | Preferred local routes |
 | --- | --- |
-| [**visual-doc2md**](./skills/visual-doc2md) | Convert PDF, DOCX, PPTX, XLSX, and XLS into **evidence-backed** Reviewed Markdown plus text-complete Agent Markdown. · 将 PDF、Word、PowerPoint 和 Excel 转换为**有证据支撑**的审阅版 Markdown 与无需视觉的 Agent Markdown。 |
+| PDF | PyMuPDF, pypdfium2, or `pdftoppm` |
+| Word | Microsoft Word → WPS Writer → LibreOffice |
+| PowerPoint | Microsoft PowerPoint → WPS Presentation → LibreOffice |
+| Excel | Microsoft Excel → WPS Spreadsheets → LibreOffice |
 
----
+Finding an executable is not enough. A backend becomes available only after a copied input opens, exports, and produces non-empty evidence. Structural-only conversion remains possible, but its final status cannot exceed `Needs Review`.
 
-## ✨ Featured skill: Visual Doc2MD
+## Outputs
 
-The headline problem: **off-the-shelf document→Markdown tools lose structure and visual meaning.** PDF headings flatten, Word tables fragment, slide reading order disappears, workbook formulas collapse into displayed values, and figures become inaccessible to text-only agents.
+Each source receives an artifact directory like this:
 
-This skill fixes that with a **treat-every-parser-output-as-a-candidate** design: a parser builds the first draft, then visual workers compare format-native units—pages, Word blocks, slides, or sheet ranges—against structural and rendered evidence. Nothing is guessed; every revision cites a source locator.
-
-> 核心问题：**现成的文档→Markdown 工具会丢失结构和视觉语义。** PDF 标题被拍平、Word 表格破碎、幻灯片阅读顺序消失、Excel 公式只剩显示值，图片对纯文本 Agent 更是不可见。
->
-> 本技能用「把每个解析器输出都当作候选稿」的设计来修复：先生成初稿，再让视觉复核 worker 按页面、Word 内容块、幻灯片或工作表区域对照结构与渲染证据。不做臆测——每一处改动都绑定来源定位。
-
-### Real before / after · 真实前后对比
-
-Measured on a long, figure- and table-heavy **born-digital PDF** (a multi-chapter academic document with many figures and tables — the kind that breaks naive converters).
-
-> 在一份图、表密集的**原生数字 PDF**（多章节学术文档，正是会把朴素转换器搞崩的那种）上实测。
-
-| Deterministic check · 确定性检查 | MarkItDown baseline · MarkItDown 基线 | **After this skill · 本技能处理后** |
-| --- | :---: | :---: |
-| Markdown headings · 标题数 | **0** | **all recovered** · 全部重建 |
-| `<!-- source-page: N -->` markers · 页码标记 | **0** | **100% coverage** · 100% 覆盖 |
-| Stray running headers/footers · 残留页眉页脚 | **one per page** · 每页都有 | **0** |
-| Broken/fragmented tables · 损坏表格 | multiple · 多处 | **0** (clean GFM) |
-| Validation status · 校验状态 | ❌ **Failed** | ✅ **Passed** |
-| Independent visual review · 独立视觉复核 | — | ✅ every page · 0 findings |
-
-**Baseline → failed validation:**
-> *`source-page coverage/order mismatch` · `no Markdown headings found` · `running page headers/footers remain`*
-
-**After → passed validation:**
-> *`status: passed` · `errors: []` · `evidence_gaps: []` · independent review inspected every page, 0 findings*
-
-### What actually gets fixed · 具体修复了什么
-
-Each revision is logged with its evidence. From the real run:
-
-- **Headings reconstructed** — flattened chapter/section titles rebuilt from visible bold hierarchy into proper `#` / `##` / `###`. · 被拍平的章节标题从可见加粗层级重建为正确的 `#` / `##` / `###` 标题层级。
-- **Tables repaired** — shattered, misaligned columns rebuilt into clean GFM tables with correct headers. · 被打碎、错位的列重建为表头正确的 GFM 表格。
-- **Figures restored** — dropped diagrams recovered into `assets/` with relative links, original captions **and** a concise source-grounded description. · 被丢弃的图重新提取进 `assets/`，保留原题注并补充一段简洁的、基于源页面的描述。
-- **Page furniture removed** — running titles and page-number footers stripped. · 移除页眉处反复出现的标题与页脚的页码。
-- **Paragraphs reflowed** — hard line-wraps rejoined into complete sentences. · 硬换行重新拼回完整段落。
-
----
-
-## 📦 Installation · 安装
-
-### 1. Clone · 克隆
-
-```bash
-git clone https://github.com/Yuleno/skills.git
-cd skills   # you're now in the repo root
+```text
+<document>/
+├── document.raw.md          # immutable parser baseline
+├── document.reviewed.md     # visually and structurally reviewed Markdown
+├── document.agent.md        # text-complete derivative for non-visual agents
+├── document.manifest.json   # source hash, scope, locators, evidence, and object inventory
+├── document.qa.json         # machine-readable status and validation findings
+├── document.qa.md           # human-readable QA summary
+└── assets/                  # recovered source assets
 ```
 
-### 2. Copy the skill into your assistant's skills directory · 把技能拷进助手的技能目录
+Work files are kept separately under a source-hash directory so interrupted runs can resume.
 
-**Claude Code** — these skills follow the Claude Code layout, so a plain copy is all it takes. For the per-project variant, run it **inside the project** you want to use the skill in; create `.claude/skills/` first if it doesn't exist.
+### Agent representations
 
-```bash
-# Per-project (run inside your project) · 单项目（在你的项目目录内执行）
-mkdir -p .claude/skills
-cp -r skills/visual-doc2md .claude/skills/
+Agent Markdown does not pretend that an image link is understandable to a text-only model. Each meaningful visual receives one of the following:
 
-# Global (all projects) · 全局（所有项目）
-cp -r skills/visual-doc2md ~/.claude/skills/
+- a GFM or HTML table when values and headers are recoverable;
+- Mermaid when the complete topology is supported by evidence;
+- a structured description for diagrams, screenshots, maps, and complex illustrations;
+- an explicit Evidence Gap when content or relationships cannot be recovered safely.
+
+The original asset and caption may remain for traceability, but understanding them is no longer required.
+
+## Validation and status
+
+Visual Doc2MD validates the two final documents separately:
+
+- **Passed** — required source and object coverage is complete, both outputs pass, independent review is recorded, and no Evidence Gaps remain.
+- **Needs Review** — usable artifacts exist, but visual proof, an Agent representation, or another fidelity requirement remains incomplete.
+- **Failed** — baseline generation, source ownership, merge integrity, or required validation could not complete.
+
+The overall status is always the worse of the Reviewed and Agent Markdown statuses.
+
+## Real PDF regression
+
+The pipeline was exercised on a 65-page, figure- and table-heavy born-digital academic PDF. This is one regression document, not a universal quality claim.
+
+| Deterministic result | Baseline | Reviewed output |
+| --- | ---: | ---: |
+| Markdown headings | 0 | 70 |
+| Ordered source-page markers | 0 | 65 / 65 |
+| Repeated running page furniture | Present throughout | 0 validator findings |
+| Figure links | Incomplete | 38 links for 37 expected figure captions |
+| Final deterministic errors | Multiple | 0 |
+| Independent visual review | Not performed | Every page inspected, 0 findings |
+
+The final regression status was `Passed` with no recorded Evidence Gaps.
+
+## 中文说明
+
+Visual Doc2MD 的目标不是“尽快抽出一份文本”，而是生成可以追溯、可以复核、可以安全交给其他 Agent 使用的 Markdown。
+
+- 支持 PDF、DOCX、PPTX、XLSX，实验性支持 XLS。
+- 同时生成面向人类的 `document.reviewed.md` 和面向纯文本模型的 `document.agent.md`。
+- 图片不会只剩一个链接：能恢复数据时使用表格，关系完整时使用 Mermaid，其余情况使用结构化描述。
+- 每项修订都必须有结构或视觉证据；不确定内容会显式标为 Evidence Gap。
+- 默认使用本地 Office、WPS、LibreOffice 或 PDF 渲染器；把文档交给远程视觉工具前必须获得用户允许。
+- 没有视觉能力时仍可生成结构化结果，但最终状态会保持 `Needs Review`，不会假装已经完整验证。
+
+安装后可以直接对 Agent 说：
+
+```text
+用 $visual-doc2md 把这份 PDF / Word / PPT / Excel 转成高保真 Markdown，
+同时生成 Reviewed 版和无需视觉的 Agent 版，并完成逐页或逐单元复核。
 ```
 
-> **Windows / PowerShell** — PowerShell needs the target dir to exist, so create it first:
-> ```powershell
-> # Per-project · 单项目
-> New-Item -ItemType Directory -Force .claude/skills | Out-Null
-> Copy-Item -Recurse skills/visual-doc2md .claude/skills/
->
-> # Global · 全局
-> Copy-Item -Recurse skills/visual-doc2md "$HOME/.claude/skills/"
-> ```
+## Repository layout
 
-**Other agents** — if your tool reads `SKILL.md` with frontmatter, point it at (or copy in) the skill folder. The `agents/openai.yaml` provides an interface hint for Codex-style agents.
-
-### 3. Install Python deps · 安装 Python 依赖
-
-The skill does **not** auto-install anything. Its preflight step reports what's missing and waits for your OK. The core pipeline needs:
-
-```bash
-pip install markitdown pypdf pdfplumber
-# PDF renderer (any one) · PDF 渲染后端任选其一:
-pip install pymupdf        # or: pip install pypdfium2
-
-# Office structural extraction · Office 结构提取
-pip install python-docx python-pptx openpyxl xlrd
-```
-
-Office visual QA uses the first backend that passes a real export probe: Microsoft Office, WPS Office, or LibreOffice. Merely finding an installed executable is not considered proof that rendering works. · Office 视觉校验会依次探测 Microsoft Office、WPS Office、LibreOffice；只有真实打开并成功导出才算可用。
-
-If the agent's active Python differs from the Python where MarkItDown is installed, preflight discovers compatible interpreters through `DOC2MD_PYTHON`, the Windows `py` launcher, PATH, and common install locations, then reports the exact `dependency_python`. Preparation scripts also hand off automatically instead of reporting a false missing dependency. · 如果 Agent 当前使用的 Python 与安装 MarkItDown 的系统 Python 不同，preflight 会自动搜索并返回准确的 `dependency_python`，准备脚本也会自动切换，不再误报依赖缺失。
-
-Legacy `.doc` and `.ppt` are not direct supported inputs, and this skill does not yet automate their conversion. A user may manually convert an isolated copy with a trusted Office application, then submit the resulting DOCX/PPTX as a new input while retaining the original hash and conversion provenance. · 旧 `.doc`、`.ppt` 暂不作为直接支持的输入，本技能目前也不会自动转换。用户可以自行用可信 Office 应用转换隔离副本，再把所得 DOCX/PPTX 作为新输入，并保留原文件哈希与转换来源。
-
-### 4. Use it · 使用
-
-In Claude Code, just describe the task naturally and the skill loads itself:
-
-> *"Convert `paper.pdf` to Reviewed and Agent Markdown and visually verify both."*
-> *"把 report.docx / deck.pptx / model.xlsx 转成审阅版与无视觉 Agent 版 Markdown。"*
-
-Or invoke it explicitly. The skill walks you through an 8-step pipeline (preflight → baseline → render → partition → visual review → merge → validate → status). See the skill's own [`SKILL.md`](./skills/visual-doc2md/SKILL.md) for the full procedure.
-
----
-
-## 🧠 How it works · 工作原理
-
-```
- PDF / DOCX / PPTX / XLSX / XLS
-    │
-    ▼
- ┌──────────────────────────────────────────────────────────┐
- │ 1. Preflight    check deps + pick a visual route         │
- │ 2. Baseline     MarkItDown → document.raw.md (immutable) │
- │                 + native manifest (sha256-keyed, resume) │
- │ 3. Adapt        pages / blocks / slides / sheet ranges   │
- │ 4. Render       probed local backend → visual evidence   │
- │ 5. Visual       N parallel workers compare their owned   │
- │    workers      native units vs. evidence → evidence-    │
- │                 backed revisions (schema-strict JSON)    │
- │ 6. Merge        Coordinator applies revisions → reviewed │
- │ 7. Validate     coverage + structure + furniture +       │
- │                 tables + independent final reviewer      │
- │ 8. Status       Passed / Needs Review / Failed           │
- └──────────────────────────────────────────────────────────┘
-    │
-    ▼
- document.reviewed.md + document.agent.md + document.qa.json
-```
-
-Key design choices · 关键设计:
-
-- **Immutable baseline** · The MarkItDown output (`document.raw.md`) is never modified — it's the reference. All improvements land in `document.reviewed.md`. · 不可变基线：MarkItDown 原始输出永不改动，作为参照，所有改进写入 reviewed 稿。
-- **Evidence-backed, never guessed** · Every revision cites a visible source fact. Unreadable symbols become an *Evidence Gap*, not a hallucination. · 每处修订都引用源页面可见依据；看不清的符号记为「证据缺口」而非模型幻觉。
-- **Parallel by construction** · Review Units are uniquely owned (no page, block, slide, or sheet range is reviewed twice or missed), and concurrency stays within the user/visual-backend limit. · 天然并行：页面、内容块、幻灯片或工作表区域均唯一归属一个 worker，并发数受用户与视觉后端上限约束。
-- **Resumable** · A sha256-keyed manifest means re-running a partially-done doc skips finished pages and picks up where it stopped. · 可断点续跑：以 sha256 为键的清单让重跑自动跳过已完成页。
-- **Deterministic QA** · Coverage, heading count, table structure, broken image links, and repeated furniture are all checked by code — not vibes. · 确定性 QA：覆盖率、标题数、表格结构、失效图片链接、残留页眉页脚全由代码校验，而非凭感觉。
-- **Text-complete Agent Markdown** · Every meaningful visual gets an evidence-backed table, Mermaid relationship encoding, or structured description so a non-visual agent can reason about it. · 文本完备 Agent 版：每个有意义的视觉对象都有表格、Mermaid 关系编码或结构化描述。
-
-### Outputs · 产物
-
-```
-<doc>/
-├── document.raw.md          # immutable MarkItDown baseline · 不可变基线
-├── document.reviewed.md     # visually reviewed Markdown · 视觉审阅版
-├── document.agent.md        # text-complete derivative · 无视觉 Agent 版
-├── document.qa.md  / .json  # QA report (status, checks, gaps) · QA 报告
-├── document.manifest.json   # source hash + native locator index · 源哈希与原生定位索引
-└── assets/                  # extracted figures · 提取的图片
-```
-
----
-
-## 📁 Repository layout · 仓库结构
-
-```
+```text
 skills/
 ├── README.md
-├── LICENSE                      # MIT
+├── LICENSE
 └── skills/
-    └── <skill-name>/            # one self-contained skill · 一个独立技能
-        ├── SKILL.md             # entry point · 入口
-        ├── agents/              # interface hint for other agents · 给其他 Agent 的接口提示
-        ├── references/          # knowledge loaded on demand · 按需加载的资料
-        └── scripts/             # deterministic code · 确定性脚本
+    └── visual-doc2md/
+        ├── SKILL.md
+        ├── agents/
+        ├── references/
+        ├── scripts/
+        └── tests/
 ```
 
-**Adding a new skill** = adding a folder under `skills/` and a row in the table above. No central registry. See [`CONTRIBUTING.md`](./CONTRIBUTING.md).
+The implementation lives in [`skills/visual-doc2md`](./skills/visual-doc2md). Contributions are welcome; see [`CONTRIBUTING.md`](./CONTRIBUTING.md).
 
-## License · 许可证
+## License
 
-[MIT](./LICENSE) © 2026 Yuleno — free to use, modify, and redistribute with attribution.
+[MIT](./LICENSE) © 2026 Yuleno

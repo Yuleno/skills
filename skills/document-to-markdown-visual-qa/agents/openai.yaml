@@ -1,4 +1,0 @@
-interface:
-  display_name: "Document to Markdown Visual QA"
-  short_description: "Evidence-backed PDF and Office Markdown conversion"
-  default_prompt: "Use $document-to-markdown-visual-qa to convert this PDF or Office document into Reviewed and Agent Markdown, then visually verify both."

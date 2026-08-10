@@ -1,0 +1,4 @@
+interface:
+  display_name: "Visual Doc2MD"
+  short_description: "Visually verified PDF and Office Markdown"
+  default_prompt: "Use $visual-doc2md to convert this PDF or Office document into Reviewed and Agent Markdown, then visually verify both."

@@ -21,11 +21,11 @@ Currently built for the [Claude Code](https://docs.claude.com/en/docs/claude-cod
 
 | Skill · 技能 | Description · 说明 |
 | --- | --- |
-| [**document-to-markdown-visual-qa**](./skills/document-to-markdown-visual-qa) | Convert PDF, DOCX, PPTX, XLSX, and XLS into **evidence-backed** Reviewed Markdown plus text-complete Agent Markdown. · 将 PDF、Word、PowerPoint 和 Excel 转换为**有证据支撑**的审阅版 Markdown 与无需视觉的 Agent Markdown。 |
+| [**visual-doc2md**](./skills/visual-doc2md) | Convert PDF, DOCX, PPTX, XLSX, and XLS into **evidence-backed** Reviewed Markdown plus text-complete Agent Markdown. · 将 PDF、Word、PowerPoint 和 Excel 转换为**有证据支撑**的审阅版 Markdown 与无需视觉的 Agent Markdown。 |
 
 ---
 
-## ✨ Featured skill: Document to Markdown Visual QA
+## ✨ Featured skill: Visual Doc2MD
 
 The headline problem: **off-the-shelf document→Markdown tools lose structure and visual meaning.** PDF headings flatten, Word tables fragment, slide reading order disappears, workbook formulas collapse into displayed values, and figures become inaccessible to text-only agents.
 
@@ -84,20 +84,20 @@ cd skills   # you're now in the repo root
 ```bash
 # Per-project (run inside your project) · 单项目（在你的项目目录内执行）
 mkdir -p .claude/skills
-cp -r skills/document-to-markdown-visual-qa .claude/skills/
+cp -r skills/visual-doc2md .claude/skills/
 
 # Global (all projects) · 全局（所有项目）
-cp -r skills/document-to-markdown-visual-qa ~/.claude/skills/
+cp -r skills/visual-doc2md ~/.claude/skills/
 ```
 
 > **Windows / PowerShell** — PowerShell needs the target dir to exist, so create it first:
 > ```powershell
 > # Per-project · 单项目
 > New-Item -ItemType Directory -Force .claude/skills | Out-Null
-> Copy-Item -Recurse skills/document-to-markdown-visual-qa .claude/skills/
+> Copy-Item -Recurse skills/visual-doc2md .claude/skills/
 >
 > # Global · 全局
-> Copy-Item -Recurse skills/document-to-markdown-visual-qa "$HOME/.claude/skills/"
+> Copy-Item -Recurse skills/visual-doc2md "$HOME/.claude/skills/"
 > ```
 
 **Other agents** — if your tool reads `SKILL.md` with frontmatter, point it at (or copy in) the skill folder. The `agents/openai.yaml` provides an interface hint for Codex-style agents.
@@ -128,7 +128,7 @@ In Claude Code, just describe the task naturally and the skill loads itself:
 > *"Convert `paper.pdf` to Reviewed and Agent Markdown and visually verify both."*
 > *"把 report.docx / deck.pptx / model.xlsx 转成审阅版与无视觉 Agent 版 Markdown。"*
 
-Or invoke it explicitly. The skill walks you through an 8-step pipeline (preflight → baseline → render → partition → visual review → merge → validate → status). See the skill's own [`SKILL.md`](./skills/document-to-markdown-visual-qa/SKILL.md) for the full procedure.
+Or invoke it explicitly. The skill walks you through an 8-step pipeline (preflight → baseline → render → partition → visual review → merge → validate → status). See the skill's own [`SKILL.md`](./skills/visual-doc2md/SKILL.md) for the full procedure.
 
 ---
 

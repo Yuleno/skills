@@ -1,9 +1,9 @@
 ---
-name: document-to-markdown-visual-qa
-description: Convert PDF, DOCX, PPTX, XLSX, and XLS documents to evidence-backed Reviewed Markdown plus text-complete Agent Markdown, with immutable MarkItDown baselines, format-native structural extraction, rendered visual review, parallel workers, resumable manifests, and deterministic QA. Use when Codex or Claude Code must preserve figures, tables, formulas, code, slides, speaker notes, workbook formulas/values, or other document structure; visually audit conversion fidelity; or create Markdown usable by agents without vision.
+name: visual-doc2md
+description: Visually verify and convert PDF, DOCX, PPTX, XLSX, and XLS files into evidence-backed Reviewed Markdown plus text-complete Agent Markdown, with immutable MarkItDown baselines, format-native structural extraction, parallel review, resumable manifests, and deterministic QA. Use when Codex or Claude Code must preserve figures, tables, formulas, code, slides, speaker notes, workbook formulas/values, or document structure; audit conversion fidelity; or create Markdown usable by agents without vision.
 ---
 
-# Document to Markdown Visual QA
+# Visual Doc2MD
 
 Produce `document.reviewed.md` for human and vision-capable reading and `document.agent.md` for agents that cannot inspect images. Treat the Source Document, Structural Evidence, and Visual Evidence as authority; treat parser output as a candidate. Preserve existing PDF schema-v1 artifacts and caches.
 

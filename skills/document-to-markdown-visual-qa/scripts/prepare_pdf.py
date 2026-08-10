@@ -6,11 +6,8 @@ import shutil
 from datetime import datetime, timezone
 from pathlib import Path
 
-import pdfplumber
-from markitdown import MarkItDown
-from pypdf import PdfReader
-
 from common import read_json, sha256_file, write_json
+from python_runtime import handoff_to_dependency_python
 
 
 FIGURE_RE = re.compile(r"(?m)^\s*(图\s*[A-Za-z0-9一二三四五六七八九十.-]+[^\n]*)")
@@ -30,12 +27,18 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Create an immutable MarkItDown baseline and PDF manifest.")
     parser.add_argument("input", type=Path)
     parser.add_argument("--output-root", type=Path)
+    parser.add_argument("--dependency-python", type=Path)
     parser.add_argument("--force", action="store_true")
     args = parser.parse_args()
 
     source = args.input.expanduser().resolve()
     if not source.is_file() or source.suffix.lower() != ".pdf":
         raise SystemExit(f"Expected an existing PDF: {source}")
+    handoff_to_dependency_python(["markitdown", "pypdf", "pdfplumber"], args.dependency_python)
+
+    import pdfplumber
+    from markitdown import MarkItDown
+    from pypdf import PdfReader
 
     source_hash = sha256_file(source)
     artifact_dir, work_base = output_paths(source, args.output_root)

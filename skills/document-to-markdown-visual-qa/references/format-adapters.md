@@ -6,6 +6,8 @@ Read only the section for the active source format.
 
 Every adapter emits an immutable MarkItDown baseline, native Structural Evidence, format-aware Source Locators, an object inventory, Visual Evidence paths when rendering succeeds, and explicit limitations. Source-native evidence and renders remain authoritative over parser output.
 
+Use the preflight `dependency_python` for structural extraction. Interpreter discovery validates imports in each candidate rather than assuming the agent's active Python owns system-installed packages. `DOC2MD_PYTHON` and `--dependency-python` are explicit overrides; `prepare_document.py` otherwise performs the same discovery and hands off automatically.
+
 Run `preflight.py` with `--backend auto|microsoft-office|wps|libreoffice|none`. In `auto`, try Microsoft Office, WPS, then LibreOffice. Treat installation discovery as a candidate only. Enable a backend only after a copied input opens, exports, and produces non-empty readable evidence. Keep WPS online conversion outside the default route because it uploads content and requires credentials.
 
 Use structural-only mode when no renderer passes. Produce artifacts, record the missing visual proof, and cap the final status at `Needs Review`.

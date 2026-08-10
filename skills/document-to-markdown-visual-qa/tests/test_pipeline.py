@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -218,6 +219,39 @@ class PipelineTests(unittest.TestCase):
             backend, _, attempts = render_selected(source, "docx", self.root / "render", "auto", 150)
         self.assertEqual(backend, "libreoffice")
         self.assertEqual([item["status"] for item in attempts], ["failed", "failed", "passed"])
+
+    def test_preflight_finds_dependency_python_when_current_interpreter_is_isolated(self) -> None:
+        environment = os.environ.copy()
+        environment["DOC2MD_PYTHON"] = sys.executable
+        completed = subprocess.run(
+            [sys.executable, "-S", str(SCRIPTS / "preflight.py"), "--input", str(self.fixtures / "fixture.docx"), "--backend", "none", "--skip-render-probe"],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=environment,
+        )
+        payload = json.loads(completed.stdout)
+        self.assertTrue(payload["structural_ready"], completed.stdout + completed.stderr)
+        self.assertEqual(Path(payload["dependency_python"]).resolve(), Path(sys.executable).resolve())
+        self.assertTrue(payload["modules"]["markitdown"])
+
+    def test_prepare_document_hands_off_to_dependency_python(self) -> None:
+        environment = os.environ.copy()
+        environment["DOC2MD_PYTHON"] = sys.executable
+        output = self.root / "runtime-handoff"
+        completed = subprocess.run(
+            [sys.executable, "-S", str(SCRIPTS / "prepare_document.py"), str(self.fixtures / "fixture.docx"), "--output-root", str(output)],
+            check=False,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            env=environment,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stdout + completed.stderr)
+        manifest = read_json(output / "fixture-docx" / "document.manifest.json")
+        self.assertEqual(manifest["source"]["format"], "docx")
+        self.assertTrue(Path(manifest["artifacts"]["raw_markdown"]).is_file())
 
     def test_unselected_visual_route_caps_v2_validation(self) -> None:
         manifest = self.prepare("fixture.docx")

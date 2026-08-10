@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import shutil
 import subprocess
@@ -10,17 +9,40 @@ import tempfile
 from pathlib import Path
 
 from common import detect_format
+from python_runtime import discover_python_candidates, probe_imports, select_python_runtime
 
 
-def module_available(name: str) -> bool:
-    return importlib.util.find_spec(name) is not None
+MODULE_IMPORTS = {
+    "markitdown": "markitdown",
+    "pypdf": "pypdf",
+    "pdfplumber": "pdfplumber",
+    "pymupdf": "fitz",
+    "pypdfium2": "pypdfium2",
+    "python_docx": "docx",
+    "python_pptx": "pptx",
+    "openpyxl": "openpyxl",
+    "xlrd": "xlrd",
+    "pywin32": "win32com",
+    "docling_optional": "docling",
+}
+
+
+REQUIRED_BY_FORMAT = {
+    "pdf": ["markitdown", "pypdf", "pdfplumber"],
+    "docx": ["markitdown", "python_docx"],
+    "pptx": ["markitdown", "python_pptx"],
+    "xlsx": ["markitdown", "openpyxl"],
+    "xls": ["markitdown", "xlrd"],
+}
 
 
 def python_has_module(executable: Path, name: str) -> bool:
-    if not executable.is_file():
-        return False
-    probe = subprocess.run([str(executable), "-c", f"import {name}"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
-    return probe.returncode == 0
+    return probe_imports(executable, [name]).get(name, False)
+
+
+def module_matrix(executable: Path) -> dict[str, bool]:
+    probed = probe_imports(executable, MODULE_IMPORTS.values())
+    return {label: probed.get(import_name, False) for label, import_name in MODULE_IMPORTS.items()}
 
 
 def working_pdftoppm() -> str | None:
@@ -43,13 +65,24 @@ def pdf_renderer(modules: dict[str, bool], renderer_python: Path | None) -> str 
     return "pymupdf" if modules["pymupdf"] else "pypdfium2" if modules["pypdfium2"] else external or (f"pdftoppm:{pdftoppm}" if pdftoppm else None)
 
 
-def probe_office(source: Path, document_format: str, requested: str, timeout: int) -> tuple[str | None, list[dict[str, object]]]:
-    from render_document import backend_available
+def backend_available_with_python(executable: Path, backend: str, document_format: str) -> bool:
+    scripts_dir = Path(__file__).resolve().parent
+    program = (
+        "import sys;"
+        f"sys.path.insert(0,{str(scripts_dir)!r});"
+        "from render_document import backend_available;"
+        f"raise SystemExit(0 if backend_available({backend!r},{document_format!r}) else 1)"
+    )
+    completed = subprocess.run([str(executable), "-c", program], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+    return completed.returncode == 0
+
+
+def probe_office(source: Path, document_format: str, requested: str, timeout: int, python_executable: Path) -> tuple[str | None, list[dict[str, object]]]:
 
     candidates = ["microsoft-office", "wps", "libreoffice"] if requested == "auto" else [requested]
     attempts: list[dict[str, object]] = []
     for backend in candidates:
-        discovered = backend_available(backend, document_format)
+        discovered = backend_available_with_python(python_executable, backend, document_format)
         attempt: dict[str, object] = {"backend": backend, "discovered": discovered, "probe": "skipped"}
         if not discovered:
             attempts.append(attempt)
@@ -58,7 +91,7 @@ def probe_office(source: Path, document_format: str, requested: str, timeout: in
             probe_source = Path(directory) / source.name
             shutil.copy2(source, probe_source)
             command = [
-                sys.executable,
+                str(python_executable),
                 str(Path(__file__).with_name("render_document.py")),
                 str(probe_source),
                 "--output-dir",
@@ -87,6 +120,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Check PDF/Office-to-Markdown dependencies and perform a real local render probe.")
     parser.add_argument("--input", required=True, type=Path)
     parser.add_argument("--renderer-python", type=Path)
+    parser.add_argument("--dependency-python", type=Path, help="Preferred Python for MarkItDown and format-specific structural dependencies; DOC2MD_PYTHON is the environment equivalent")
     parser.add_argument("--backend", choices=("auto", "microsoft-office", "wps", "libreoffice", "none"), default="auto")
     parser.add_argument("--probe-timeout", type=int, default=90)
     parser.add_argument("--skip-render-probe", action="store_true")
@@ -98,44 +132,31 @@ def main() -> int:
     except ValueError as exc:
         print(json.dumps({"schema_version": 2, "ready": False, "input": str(source), "error": str(exc)}, ensure_ascii=True, indent=2))
         return 2
-    modules = {
-        "markitdown": module_available("markitdown"),
-        "pypdf": module_available("pypdf"),
-        "pdfplumber": module_available("pdfplumber"),
-        "pymupdf": module_available("fitz"),
-        "pypdfium2": module_available("pypdfium2"),
-        "python_docx": module_available("docx"),
-        "python_pptx": module_available("pptx"),
-        "openpyxl": module_available("openpyxl"),
-        "xlrd": module_available("xlrd"),
-        "pywin32": module_available("win32com"),
-        "docling_optional": module_available("docling"),
-    }
-    required_by_format = {
-        "pdf": ["markitdown", "pypdf", "pdfplumber"],
-        "docx": ["markitdown", "python_docx"],
-        "pptx": ["markitdown", "python_pptx"],
-        "xlsx": ["markitdown", "openpyxl"],
-        "xls": ["markitdown", "xlrd"],
-    }
-    missing = [name for name in required_by_format[document_format] if not modules[name]]
+    required_labels = REQUIRED_BY_FORMAT[document_format]
+    dependency_python, candidate_reports = select_python_runtime(
+        [MODULE_IMPORTS[label] for label in required_labels],
+        args.dependency_python,
+    )
+    selected_python = dependency_python or Path(sys.executable).resolve()
+    modules = module_matrix(selected_python)
+    missing = [name for name in required_labels if not modules[name]]
     renderer: str | None = None
     attempts: list[dict[str, object]] = []
     if document_format == "pdf":
-        renderer = pdf_renderer(modules, args.renderer_python)
+        renderer = pdf_renderer(modules, args.renderer_python or selected_python)
         if renderer is None:
             missing.append("pymupdf-or-pypdfium2-or-pdftoppm")
     elif args.backend != "none" and not args.skip_render_probe and source.is_file():
-        renderer, attempts = probe_office(source, document_format, args.backend, args.probe_timeout)
+        renderer, attempts = probe_office(source, document_format, args.backend, args.probe_timeout, selected_python)
     elif args.backend != "none":
-        from render_document import backend_available
-
         candidates = ["microsoft-office", "wps", "libreoffice"] if args.backend == "auto" else [args.backend]
-        renderer = next((candidate for candidate in candidates if backend_available(candidate, document_format)), None)
+        renderer = next((candidate for candidate in candidates if backend_available_with_python(selected_python, candidate, document_format)), None)
 
     result = {
         "schema_version": 1 if document_format == "pdf" else 2,
         "python": sys.executable,
+        "dependency_python": str(dependency_python) if dependency_python else None,
+        "python_candidates": candidate_reports or discover_python_candidates(args.dependency_python),
         "input": str(source),
         "input_exists": source.is_file(),
         "format": document_format,

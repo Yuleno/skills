@@ -7,10 +7,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from markitdown import MarkItDown
-
 from adapters import extract_office
 from common import detect_format, read_json, sha256_file, write_json
+from python_runtime import handoff_to_dependency_python
 
 
 def output_paths(source: Path, output_root: Path | None, document_format: str) -> tuple[Path, Path]:
@@ -46,6 +45,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Create an immutable baseline and schema-v2 manifest for PDF or Office documents.")
     parser.add_argument("input", type=Path)
     parser.add_argument("--output-root", type=Path)
+    parser.add_argument("--dependency-python", type=Path)
     parser.add_argument("--force", action="store_true")
     parser.add_argument("--include-hidden", action="store_true")
     parser.add_argument("--include-review-metadata", action="store_true")
@@ -58,8 +58,18 @@ def main() -> int:
         document_format = detect_format(source)
     except ValueError as exc:
         raise SystemExit(str(exc)) from exc
+    required_imports = {
+        "pdf": ["markitdown", "pypdf", "pdfplumber"],
+        "docx": ["markitdown", "docx"],
+        "pptx": ["markitdown", "pptx"],
+        "xlsx": ["markitdown", "openpyxl"],
+        "xls": ["markitdown", "xlrd"],
+    }
+    handoff_to_dependency_python(required_imports[document_format], args.dependency_python)
     if document_format == "pdf":
         return prepare_pdf_compat(source, args.output_root, args.force)
+
+    from markitdown import MarkItDown
 
     source_hash = sha256_file(source)
     artifact_dir, work_base = output_paths(source, args.output_root, document_format)

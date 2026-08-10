@@ -31,6 +31,8 @@ python scripts/preflight.py --input "<source>" --backend auto
 
 For Office formats, read [format-adapters.md](references/format-adapters.md). `auto` probes Microsoft Office, WPS, then LibreOffice with a real local open/export check. Installation discovery alone is insufficient. Do not use WPS online conversion unless the user separately authorizes upload and credentials. Report missing dependencies; never install them without permission.
 
+Read `dependency_python` from the preflight JSON and set `$Doc2MdPython` to that exact executable for subsequent scripts. Preflight probes the current interpreter, `DOC2MD_PYTHON`, Windows `py` installations, PATH, and common install locations by real imports. When `prepare_document.py` starts under an interpreter missing MarkItDown or a format adapter, it automatically hands off to a discovered compatible Python. Prefer `--dependency-python <path>` or `DOC2MD_PYTHON` only when the user wants an explicit override.
+
 Proceed in structural-only mode only when the user accepts the degraded route.
 
 Completion criterion: `ready: true`, or `structural_ready: true` plus explicit acceptance of `Needs Review` visual coverage.
@@ -40,7 +42,7 @@ Completion criterion: `ready: true`, or `structural_ready: true` plus explicit a
 Run:
 
 ```powershell
-python scripts/prepare_document.py "<source>"
+& $Doc2MdPython scripts/prepare_document.py "<source>"
 ```
 
 Use `--include-hidden` or `--include-review-metadata` only when requested. Speaker notes are the default Agent Markdown exception and do not require either flag. This creates an immutable `document.raw.md`, scope-filtered initial Reviewed and Agent Markdown, a source-hash work directory, native Structural Evidence, and an object inventory. Office formats use schema v2; existing PDF preparation remains schema v1 through the compatibility path.
@@ -54,8 +56,8 @@ Completion criterion: the manifest source hash matches and every in-scope native
 For PDF v1, keep using `render_pdf.py`, `extract_pdf_images.py`, and `extract_pdf_text.py`. For Office v2, run:
 
 ```powershell
-python scripts/render_document.py "<source>" --manifest "<manifest.json>" --output-dir "<work>/visual-evidence" --backend auto
-python scripts/build_review_units.py --manifest "<manifest.json>" --visual-route native --max-workers 8
+& $Doc2MdPython scripts/render_document.py "<source>" --manifest "<manifest.json>" --output-dir "<work>/visual-evidence" --backend auto
+& $Doc2MdPython scripts/build_review_units.py --manifest "<manifest.json>" --visual-route native --max-workers 8
 ```
 
 Read [schema-v2.md](references/schema-v2.md) before coordinating Office units. Partition by format-native identity: DOCX blocks, PPTX slides, workbook ranges, or PDF pages. Prefer document-level parallelism for batches. Keep each source unit uniquely owned; allow one adjacent context unit.
@@ -79,7 +81,7 @@ Apply only Evidence-Backed Revisions. Preserve meaning, hierarchy, reading order
 After Reviewed Markdown and the reviewed object inventory are final, update the inventory's `reviewed_sha256` and run:
 
 ```powershell
-python scripts/derive_agent_markdown.py --reviewed "<document.reviewed.md>" --objects "<agent-objects.json>" --output "<document.agent.md>"
+& $Doc2MdPython scripts/derive_agent_markdown.py --reviewed "<document.reviewed.md>" --objects "<agent-objects.json>" --output "<document.agent.md>"
 ```
 
 Agent Markdown must derive from Reviewed Markdown and registered evidence, not from a second freeform conversion.
@@ -91,8 +93,8 @@ Completion criterion: all revisions are accounted for, every meaningful visual i
 Run:
 
 ```powershell
-python scripts/validate_worker_results.py --units "<units.json>" --results-dir "<results>"
-python scripts/validate_output.py --manifest "<manifest.json>" --reviewed "<document.reviewed.md>" --agent "<document.agent.md>" --results-dir "<results>"
+& $Doc2MdPython scripts/validate_worker_results.py --units "<units.json>" --results-dir "<results>"
+& $Doc2MdPython scripts/validate_output.py --manifest "<manifest.json>" --reviewed "<document.reviewed.md>" --agent "<document.agent.md>" --results-dir "<results>"
 ```
 
 The first output validation remains `Needs Review` until a fresh read-only reviewer that did not create or merge revisions inspects both artifacts. It must inspect every source unit at low detail, risky/changed evidence at high detail, and verify that Agent Representations convey the source without vision. Record its response as `<work>/independent-review.json`, apply supported fixes, and rerun validation with `--independent-review`.

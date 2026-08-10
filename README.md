@@ -117,6 +117,8 @@ pip install python-docx python-pptx openpyxl xlrd
 
 Office visual QA uses the first backend that passes a real export probe: Microsoft Office, WPS Office, or LibreOffice. Merely finding an installed executable is not considered proof that rendering works. · Office 视觉校验会依次探测 Microsoft Office、WPS Office、LibreOffice；只有真实打开并成功导出才算可用。
 
+If the agent's active Python differs from the Python where MarkItDown is installed, preflight discovers compatible interpreters through `DOC2MD_PYTHON`, the Windows `py` launcher, PATH, and common install locations, then reports the exact `dependency_python`. Preparation scripts also hand off automatically instead of reporting a false missing dependency. · 如果 Agent 当前使用的 Python 与安装 MarkItDown 的系统 Python 不同，preflight 会自动搜索并返回准确的 `dependency_python`，准备脚本也会自动切换，不再误报依赖缺失。
+
 Legacy `.doc` and `.ppt` are not direct supported inputs, and this skill does not yet automate their conversion. A user may manually convert an isolated copy with a trusted Office application, then submit the resulting DOCX/PPTX as a new input while retaining the original hash and conversion provenance. · 旧 `.doc`、`.ppt` 暂不作为直接支持的输入，本技能目前也不会自动转换。用户可以自行用可信 Office 应用转换隔离副本，再把所得 DOCX/PPTX 作为新输入，并保留原文件哈希与转换来源。
 
 ### 4. Use it · 使用

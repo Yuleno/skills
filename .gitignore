@@ -44,8 +44,10 @@ markdown-output/
 **/parser-candidates/
 **/review-units/
 **/assets/
+testDoc/
 document.raw.md
 document.reviewed.md
+document.agent.md
 document.qa.md
 document.qa.json
 document.manifest.json
@@ -53,5 +55,6 @@ document.manifest.json
 manifest.snapshot.json
 render-index.json
 extracted-images.json
+agent-objects.json
 independent-review.json
 *.evidence-gap.*

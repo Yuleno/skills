@@ -17,6 +17,7 @@ FIGURE_RE = re.compile(r"(?m)^\s*(图\s*[A-Za-z0-9一二三四五六七八九十
 TABLE_RE = re.compile(r"(?m)^\s*(表\s*[A-Za-z0-9一二三四五六七八九十.-]+[^\n]*)")
 FORMULA_RE = re.compile(r"[=∑√∫±≤≥]|\([0-9]{1,3}\)\s*$", re.MULTILINE)
 CODE_RE = re.compile(r"#include|\b(?:void|float|int|bool|class|def)\s+\w+|[{};]\s*$", re.MULTILINE)
+MARKDOWN_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
 
 
 def output_paths(source: Path, output_root: Path | None) -> tuple[Path, Path]:
@@ -44,7 +45,9 @@ def main() -> int:
 
     raw_path = artifact_dir / "document.raw.md"
     reviewed_path = artifact_dir / "document.reviewed.md"
+    agent_path = artifact_dir / "document.agent.md"
     manifest_path = artifact_dir / "document.manifest.json"
+    object_index = work_dir / "agent-objects.json"
 
     if manifest_path.exists() and not args.force:
         existing = read_json(manifest_path)
@@ -57,6 +60,34 @@ def main() -> int:
     raw_path.write_text(baseline, encoding="utf-8")
     if args.force or not reviewed_path.exists():
         shutil.copyfile(raw_path, reviewed_path)
+    if args.force or not agent_path.exists():
+        shutil.copyfile(reviewed_path, agent_path)
+    initial_objects = [
+        {
+            "object_id": f"pdf:asset:{index:04d}",
+            "locator_id": None,
+            "kind": "image",
+            "meaningful": True,
+            "visible": True,
+            "in_scope": True,
+            "caption": alt.strip(),
+            "source": target.strip(),
+            "agent_representation": None,
+            "evidence": [],
+            "gaps": [],
+        }
+        for index, (alt, target) in enumerate(MARKDOWN_IMAGE_RE.findall(baseline), start=1)
+    ]
+    write_json(
+        object_index,
+        {
+            "schema_version": 1,
+            "source_sha256": source_hash,
+            "reviewed_sha256": sha256_file(reviewed_path),
+            "speaker_notes": [],
+            "objects": initial_objects,
+        },
+    )
 
     reader = PdfReader(str(source))
     page_count = len(reader.pages)
@@ -102,10 +133,13 @@ def main() -> int:
             "bytes": source.stat().st_size,
             "page_count": page_count,
         },
+        "review": {"visual_route": "unselected", "visual_coverage": "none"},
         "artifacts": {
             "directory": str(artifact_dir),
             "raw_markdown": str(raw_path),
             "reviewed_markdown": str(reviewed_path),
+            "agent_markdown": str(agent_path),
+            "agent_objects": str(object_index),
             "assets": str(artifact_dir / "assets"),
         },
         "work": {

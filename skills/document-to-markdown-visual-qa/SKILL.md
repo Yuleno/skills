@@ -1,105 +1,108 @@
 ---
 name: document-to-markdown-visual-qa
-description: Convert born-digital PDFs to evidence-backed Markdown with immutable MarkItDown baselines, rendered-page visual review, parallel subagents, resumable manifests, and deterministic QA. Use when Codex or Claude Code must convert one or many PDFs to Markdown, preserve figures, tables, formulas, or code, audit conversion fidelity against page images, or repair weak MarkItDown output.
+description: Convert PDF, DOCX, PPTX, XLSX, and XLS documents to evidence-backed Reviewed Markdown plus text-complete Agent Markdown, with immutable MarkItDown baselines, format-native structural extraction, rendered visual review, parallel workers, resumable manifests, and deterministic QA. Use when Codex or Claude Code must preserve figures, tables, formulas, code, slides, speaker notes, workbook formulas/values, or other document structure; visually audit conversion fidelity; or create Markdown usable by agents without vision.
 ---
 
 # Document to Markdown Visual QA
 
-Produce one semantically faithful Markdown document for AI and human reading. Treat the source PDF and rendered pages as authority; treat every parser output as a candidate.
+Produce `document.reviewed.md` for human and vision-capable reading and `document.agent.md` for agents that cannot inspect images. Treat the Source Document, Structural Evidence, and Visual Evidence as authority; treat parser output as a candidate. Preserve existing PDF schema-v1 artifacts and caches.
 
-## 1. Run the visual preflight
+Resolve this skill folder as `SKILL_DIR` and invoke every bundled script by its absolute path. The commands below are abbreviated as if the working directory were `SKILL_DIR`.
 
-Pause before rendering pages for a remote model or dispatching visual workers. Ask the user:
+## 1. Confirm the visual boundary
 
-1. Can the current model inspect images directly?
-2. If not, which visual MCP/tool is available?
-3. May that route receive document pages, and may it be called concurrently?
-4. What `max_workers` limit should apply, or should the harness choose its safe default?
+Pause before rendering for a remote model or dispatching Visual Workers. Ask the user to select:
 
-Record `visual_route` as `native`, `mcp:<tool-name>`, or `none`. Proceed without visual review only when the user selects `none`; the final status must then be `Needs Review` unless every visual fidelity requirement is otherwise proven.
+1. native image inspection, a named visual MCP/tool, or no visual route;
+2. whether that route may receive the document;
+3. the worker limit.
 
-Completion criterion: the user has explicitly selected the route and upload/concurrency boundary for this run.
+Record `visual_route` as `native`, `mcp:<tool-name>`, or `none`. Default to 8 workers. For a large batch, ask whether to raise the limit, capped at 16 unless the user explicitly overrides the workflow. A `none` route caps the final status at `Needs Review`.
 
-## 2. Check dependencies
+Completion criterion: the route, upload boundary, and concurrency limit are explicit.
+
+## 2. Preflight structure and rendering
 
 Run:
 
 ```powershell
-python scripts/preflight.py --input "<source.pdf>" [--renderer-python "<python-with-pymupdf>"]
+python scripts/preflight.py --input "<source>" --backend auto
 ```
 
-Require MarkItDown, `pypdf`, and `pdfplumber` for the baseline. Require PyMuPDF, pypdfium2, or a working `pdftoppm` for rendering. The conversion and rendering interpreters may differ; when the harness supplies a renderer in another Python, pass that interpreter with `--renderer-python` and run `render_pdf.py` with it. Report missing dependencies and wait for installation permission; do not install them automatically. Keep Docling and other specialized parsers optional.
+For Office formats, read [format-adapters.md](references/format-adapters.md). `auto` probes Microsoft Office, WPS, then LibreOffice with a real local open/export check. Installation discovery alone is insufficient. Do not use WPS online conversion unless the user separately authorizes upload and credentials. Report missing dependencies; never install them without permission.
 
-Completion criterion: the preflight returns `ready: true`, or the user accepts an explicitly degraded route.
+Proceed in structural-only mode only when the user accepts the degraded route.
+
+Completion criterion: `ready: true`, or `structural_ready: true` plus explicit acceptance of `Needs Review` visual coverage.
 
 ## 3. Prepare the immutable baseline
 
-Run with the Python interpreter that contains MarkItDown:
+Run:
 
 ```powershell
-python scripts/prepare_pdf.py "<source.pdf>"
+python scripts/prepare_document.py "<source>"
 ```
 
-This creates `document.raw.md`, an initial `document.reviewed.md`, a resumable manifest, and a hash-keyed work directory. Preserve `document.raw.md` unchanged. Generate parser candidates under the work directory when a specialized parser is available; never replace the baseline with a candidate.
+Use `--include-hidden` or `--include-review-metadata` only when requested. Speaker notes are the default Agent Markdown exception and do not require either flag. This creates an immutable `document.raw.md`, scope-filtered initial Reviewed and Agent Markdown, a source-hash work directory, native Structural Evidence, and an object inventory. Office formats use schema v2; existing PDF preparation remains schema v1 through the compatibility path.
 
-Completion criterion: the manifest covers every source page and its source hash matches the PDF.
+Keep MarkItDown output unchanged. Generate optional parser candidates only under the work directory.
 
-## 4. Render evidence and partition work
+Completion criterion: the manifest source hash matches and every in-scope native Source Unit has Structural Evidence.
 
-Render every page for the full run. For a smoke test, render selected pages first:
+## 4. Render and partition evidence
+
+For PDF v1, keep using `render_pdf.py`, `extract_pdf_images.py`, and `extract_pdf_text.py`. For Office v2, run:
 
 ```powershell
-python scripts/render_pdf.py "<source.pdf>" --output-dir "<work>/pages" --pages "6,19,32,44,58,60"
-python scripts/extract_pdf_images.py "<source.pdf>" --output-dir "<work>/extracted-assets"
-python scripts/extract_pdf_text.py "<source.pdf>" --manifest "<manifest.json>"
-python scripts/build_review_units.py --manifest "<manifest.json>" --visual-route native --pages "6,19,32,44,58,60"
+python scripts/render_document.py "<source>" --manifest "<manifest.json>" --output-dir "<work>/visual-evidence" --backend auto
+python scripts/build_review_units.py --manifest "<manifest.json>" --visual-route native --max-workers 8
 ```
 
-Prefer document-level parallelism for multiple PDFs. Split large PDFs into 6-12 owned pages per Review Unit. Give each unit at most one preceding and following context page. A worker may read context pages but owns only its listed pages.
+Read [schema-v2.md](references/schema-v2.md) before coordinating Office units. Partition by format-native identity: DOCX blocks, PPTX slides, workbook ranges, or PDF pages. Prefer document-level parallelism for batches. Keep each source unit uniquely owned; allow one adjacent context unit.
 
-Completion criterion: every required page has a readable image and page-text file, embedded image extraction is indexed, and every page has exactly one owning Review Unit.
+Completion criterion: every in-scope source unit has exactly one owner and every visual route unit has readable Structural and Visual Evidence.
 
-## 5. Dispatch visual workers
+## 5. Dispatch Visual Workers
 
-Read [worker-contract.md](references/worker-contract.md) before dispatching. Give each worker only its unit JSON, baseline/manifest paths, page-image paths, selected Visual Route, and the contract. Do not rely on inherited chat attachments. Use as many workers as allowed by the user, harness, and visual backend; never exceed any of those limits.
+Read [worker-contract.md](references/worker-contract.md). Give each worker only its unit, manifest/baseline paths, explicit evidence paths, selected route, and contract. Do not rely on inherited attachments.
 
-Workers return one uniquely named JSON result and do not edit `document.reviewed.md`, shared assets, manifests, or another worker's files. Retry transient or invalid worker results at most twice, then mark the unit `Needs Review` and continue.
+Workers write one unique JSON result and never edit shared Markdown, manifests, assets, or object inventories. Retry transient or invalid results at most twice, then mark the unit `Needs Review`. Probe one MCP call before parallel dispatch and reduce concurrency only when the backend demonstrates a lower safe bound.
 
-For an MCP route, probe one call first. Reduce concurrency when the server serializes work, rate-limits, or cannot safely serve parallel calls.
+Completion criterion: every unit has one schema-valid `reviewed`, `needs-review`, or `failed` result.
 
-Completion criterion: every unit has one schema-valid result with `reviewed`, `needs-review`, or `failed` status.
+## 6. Merge Reviewed and Agent Markdown
 
-## 6. Merge semantically
+Let one Review Coordinator exclusively merge. Read [fidelity-rules.md](references/fidelity-rules.md) and, for meaningful visuals, [agent-markdown-contract.md](references/agent-markdown-contract.md).
 
-Read [fidelity-rules.md](references/fidelity-rules.md) before merging. Let the Review Coordinator alone update `document.reviewed.md` and `assets/`.
+Apply only Evidence-Backed Revisions. Preserve meaning, hierarchy, reading order, captions, cross-references, formulas, code, notes policy, and meaningful visuals. Remove physical layout noise. Record ambiguity as an Evidence Gap.
 
-Apply only evidence-backed revisions. Preserve source meaning, hierarchy, reading order, captions, cross-references, formulas, code, and meaningful visuals. Remove physical-layout noise such as hard line wrapping, repeated headers/footers, standalone page numbers, and decorative whitespace. Use page-source comments without splitting a paragraph.
+After Reviewed Markdown and the reviewed object inventory are final, update the inventory's `reviewed_sha256` and run:
 
-Resolve parser disagreement from extractable source content and rendered pages. Record unresolved ambiguity as an Evidence Gap instead of guessing.
+```powershell
+python scripts/derive_agent_markdown.py --reviewed "<document.reviewed.md>" --objects "<agent-objects.json>" --output "<document.agent.md>"
+```
 
-Completion criterion: all owned pages are merged once, page order is monotonic, and every worker revision or Evidence Gap is accounted for.
+Agent Markdown must derive from Reviewed Markdown and registered evidence, not from a second freeform conversion.
+
+Completion criterion: all revisions are accounted for, every meaningful visual is anchored, and every in-scope object has one Agent Representation or explicit Evidence Gap.
 
 ## 7. Validate and independently review
 
-Validate worker coverage, then validate the merged Markdown:
+Run:
 
 ```powershell
-python scripts/validate_worker_results.py --units "<units.json>" --results-dir "<work>/review-units/results"
-python scripts/validate_output.py --manifest "<manifest.json>" --reviewed "<document.reviewed.md>" --results-dir "<work>/review-units/results"
+python scripts/validate_worker_results.py --units "<units.json>" --results-dir "<results>"
+python scripts/validate_output.py --manifest "<manifest.json>" --reviewed "<document.reviewed.md>" --agent "<document.agent.md>" --results-dir "<results>"
 ```
 
-The first output validation will remain `Needs Review` until an independent review is recorded. After deterministic checks, dispatch one read-only final reviewer that did not create or merge revisions. It must inspect all pages at low detail and changed/risky pages at high detail, then return findings without editing files. The Coordinator records that response as `<work>/independent-review.json`, applies supported fixes, and reruns both validators with:
+The first output validation remains `Needs Review` until a fresh read-only reviewer that did not create or merge revisions inspects both artifacts. It must inspect every source unit at low detail, risky/changed evidence at high detail, and verify that Agent Representations convey the source without vision. Record its response as `<work>/independent-review.json`, apply supported fixes, and rerun validation with `--independent-review`.
 
-```powershell
-python scripts/validate_output.py --manifest "<manifest.json>" --reviewed "<document.reviewed.md>" --results-dir "<work>/review-units/results" --independent-review "<work>/independent-review.json"
-```
-
-Completion criterion: deterministic validation is clean and the independent reviewer has no unaccounted finding.
+Completion criterion: deterministic validation is clean and neither artifact has an unaccounted independent finding.
 
 ## 8. Assign final status
 
-- `Passed`: 100% page and Review Unit coverage, valid structure and links, no repeated page furniture, every meaningful figure/table/formula/code item represented, independent review complete, and zero Evidence Gaps.
-- `Needs Review`: usable reviewed Markdown exists, but one or more explicit Evidence Gaps remain or the selected route cannot prove visual fidelity.
-- `Failed`: the baseline, page coverage, merge integrity, or required validation cannot be completed.
+- `Passed`: Reviewed and Agent statuses both pass, required source/object coverage is complete, independent review is complete, and no Evidence Gaps remain.
+- `Needs Review`: usable artifacts exist, but either artifact has an Evidence Gap or the selected route cannot prove fidelity.
+- `Failed`: baseline, ownership, merge integrity, or required validation cannot complete.
 
-Deliver `document.raw.md`, `document.reviewed.md`, `document.qa.md`, `document.qa.json`, `document.manifest.json`, and `assets/`. Preserve hash-keyed work files for resume; remove them only when the user explicitly requests cleanup.
+Deliver `document.raw.md`, `document.reviewed.md`, `document.agent.md`, `document.qa.md`, `document.qa.json`, `document.manifest.json`, and `assets/`. Preserve hash-keyed work files for resume; remove them only when explicitly requested.

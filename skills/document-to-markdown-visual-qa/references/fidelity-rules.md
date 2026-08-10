@@ -1,6 +1,6 @@
 # Fidelity Rules
 
-Apply these rules when merging worker results into Reviewed Markdown.
+Apply these rules when merging worker results into Reviewed Markdown and its Agent Markdown derivative. Read [format-adapters.md](format-adapters.md) for the active format and [agent-markdown-contract.md](agent-markdown-contract.md) for non-visual representations.
 
 ## Semantic structure
 
@@ -8,7 +8,8 @@ Apply these rules when merging worker results into Reviewed Markdown.
 - Remove repeated running headers, footers, and standalone page numbers.
 - Reconstruct `#` through `######` headings from visible hierarchy and numbering.
 - Preserve lists, footnotes, references, captions, and cross-references.
-- Include exactly one `<!-- source-page: N -->` marker for every source page, in ascending order.
+- For PDF v1, include exactly one `<!-- source-page: N -->` marker for every source page, in ascending order.
+- For Office v2, include exactly one `<!-- source-locator: <locator_id> -->` marker for every in-scope Source Unit, in manifest order.
 - Keep a block that spans pages intact. Place the next page's marker at the nearest valid block boundary instead of inserting it inside a paragraph, table, formula, or code fence.
 
 ## Figures
@@ -18,6 +19,7 @@ Apply these rules when merging worker results into Reviewed Markdown.
 - Preserve the original caption and add a concise evidence-backed description.
 - Describe diagrams, charts, and screenshots more fully than ordinary photographs.
 - Omit decorative elements only when they carry no information.
+- Anchor each meaningful visual with its manifest `asset-id`; give it one Agent Representation.
 
 ## Tables
 
@@ -26,6 +28,7 @@ Apply these rules when merging worker results into Reviewed Markdown.
 - Join cross-page fragments into one logical table.
 - Preserve a source crop for every complex reconstructed table.
 - Repeat labels only when normalization does not change their semantic relationships.
+- For workbooks, preserve formulas separately from displayed values and retain meaning-bearing number formats.
 
 ## Formulas
 
@@ -47,3 +50,5 @@ Apply these rules when merging worker results into Reviewed Markdown.
 - Mark it `Reconstructed` when visual layout evidence supports a rebuilt structure.
 - Mark it `Needs Review` when any content or relationship remains ambiguous.
 - Never convert model confidence into a percentage.
+- Keep hidden content and review metadata outside the visible semantic scope unless their manifest flags are enabled.
+- Validate Reviewed Markdown and Agent Markdown separately; the overall status is the worse result.

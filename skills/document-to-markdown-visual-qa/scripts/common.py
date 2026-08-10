@@ -7,6 +7,10 @@ from pathlib import Path
 from typing import Any, Iterable
 
 
+SUPPORTED_FORMATS = {"pdf", "docx", "pptx", "xlsx", "xls"}
+STATUS_ORDER = {"passed": 0, "needs-review": 1, "failed": 2}
+
+
 def sha256_file(path: Path, chunk_size: int = 1024 * 1024) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -22,6 +26,38 @@ def write_json(path: Path, value: Any) -> None:
 
 def read_json(path: Path) -> Any:
     return json.loads(path.read_text(encoding="utf-8"))
+
+
+def detect_format(path: Path) -> str:
+    document_format = path.suffix.lower().lstrip(".")
+    if document_format not in SUPPORTED_FORMATS:
+        allowed = ", ".join(sorted(SUPPORTED_FORMATS))
+        raise ValueError(f"Unsupported document format {path.suffix!r}; expected one of: {allowed}")
+    return document_format
+
+
+def locator_id(document_format: str, kind: str, identity: str | int) -> str:
+    safe = re.sub(r"[^A-Za-z0-9_.:-]+", "-", str(identity)).strip("-")
+    return f"{document_format}:{kind}:{safe}"
+
+
+def in_scope_units(manifest: dict[str, Any]) -> list[dict[str, Any]]:
+    if manifest.get("schema_version") == 1:
+        return [
+            {
+                "locator_id": locator_id("pdf", "page", f"{int(page['number']):04d}"),
+                "order": index,
+                "locator": {"format": "pdf", "kind": "page", "page": int(page["number"])},
+                "risk_signals": page.get("risk_signals", []),
+            }
+            for index, page in enumerate(manifest.get("pages", []), start=1)
+        ]
+    return [unit for unit in manifest.get("source_units", []) if unit.get("in_scope", True)]
+
+
+def worst_status(*statuses: str) -> str:
+    normalized = [status for status in statuses if status in STATUS_ORDER]
+    return max(normalized, key=STATUS_ORDER.get) if normalized else "failed"
 
 
 def parse_pages(spec: str | None, page_count: int) -> list[int]:
@@ -58,4 +94,3 @@ def page_ranges(pages: Iterable[int]) -> list[tuple[int, int]]:
         previous = page
     ranges.append((start, previous))
     return ranges
-

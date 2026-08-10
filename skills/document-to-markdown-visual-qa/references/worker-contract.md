@@ -1,65 +1,63 @@
 # Visual Worker Contract
 
-Use this contract for every native-vision or vision-MCP Review Unit.
+Use this contract for every native-vision or vision-tool Review Unit. Read [schema-v2.md](schema-v2.md) for Office manifests and [agent-markdown-contract.md](agent-markdown-contract.md) when the unit owns meaningful visuals.
 
 ## Inputs
 
-Receive only:
-
-- the source document hash and manifest path;
-- one unit ID with owned and context pages;
-- explicit page-image paths;
-- the baseline Markdown path;
-- the selected Visual Route.
-
-Inspect every owned page. Read context pages only to resolve cross-page structures. Explicitly open each image path or call the selected visual tool; parent-chat attachments are not evidence.
+Receive only the source hash and format, manifest/baseline paths, one Review Unit, its explicit evidence paths, and the selected Visual Route. Inspect every owned page or locator. Use context only to resolve structures that cross boundaries. Explicitly open each evidence path; inherited chat attachments are not evidence.
 
 ## Responsibilities
 
-For every owned page, account for:
+For every owned source unit, account for reading order, hierarchy, omissions, figures, diagrams, charts, screenshots, captions, tables and merged cells, formulas, code, cross-unit continuation, and repeated layout furniture. For PPTX, also check slide titles, shape order, and notes policy. For workbooks, check formula/display-value distinctions, units, number formats, merged cells, and chart/range relationships.
 
-- reading order and heading level;
-- body text omissions or order errors;
-- figures, diagrams, charts, screenshots, captions, and cross-references;
-- table boundaries, headers, merged cells, and cross-page continuation;
-- inline and display formulas with equation numbers;
-- code boundaries, language, indentation, and cross-page continuation;
-- repeated headers, footers, and page-number furniture;
-- source-page marker placement.
+Base revisions and Agent Representations on extractable or visible evidence. Report ambiguous symbols, topology, values, or relationships as Evidence Gaps.
 
-Base every proposed revision on visible or extractable evidence. Report ambiguous symbols or relationships as Evidence Gaps.
+## PDF v1 result
 
-## Output
+Continue returning the existing schema-v1 `owned_pages` and `page_results` shape. Keep exact `<!-- source-page: N -->` semantics. This preserves old manifests and resume caches.
 
-Return one UTF-8 JSON object using this shape:
+For newly prepared PDF manifests, also return Agent Representations for meaningful figures using the same representation fields shown below. The Coordinator registers each restored or retained PDF visual in `agent-objects.json`, anchors it in Reviewed Markdown, and derives `document.agent.md`. Existing v1 manifests without Agent artifacts remain valid legacy caches.
+
+## Office v2 result
+
+Return one uniquely named UTF-8 JSON object:
 
 ```json
 {
-  "schema_version": 1,
-  "unit_id": "pages-0001-0008",
+  "schema_version": 2,
+  "unit_id": "locators-0001-0006",
   "source_sha256": "...",
-  "owned_pages": [1, 2, 3, 4, 5, 6, 7, 8],
+  "owned_locator_ids": ["pptx:slide:256"],
   "visual_route": "native",
   "status": "reviewed",
-  "page_results": [
+  "source_results": [
     {
-      "page": 1,
+      "locator_id": "pptx:slide:256",
       "status": "verified",
       "observations": ["..."],
       "revisions": [
         {
           "kind": "heading|text|figure|table|formula|code|page-furniture|order",
-          "evidence": "Visible source fact and location",
-          "target": "Unique baseline text or structural target",
+          "evidence": "Visible or structural source fact",
+          "target": "Unique baseline or structural target",
           "replacement_markdown": "Evidence-backed Markdown"
         }
       ],
       "assets": [
         {
-          "source": "page-0001.png or extracted asset path",
-          "suggested_name": "figure-01.png",
-          "caption": "Original caption",
-          "description": "Source-grounded description"
+          "object_id": "pptx:shape:256-7",
+          "source": "extracted or rendered evidence path",
+          "suggested_name": "slide-001-image-01.png",
+          "caption": "Original caption"
+        }
+      ],
+      "agent_representations": [
+        {
+          "object_id": "pptx:shape:256-7",
+          "kind": "structured-description",
+          "markdown": "Source-grounded text representation",
+          "evidence": ["structural", "visual"],
+          "gaps": []
         }
       ],
       "evidence_gaps": []
@@ -68,12 +66,6 @@ Return one UTF-8 JSON object using this shape:
 }
 ```
 
-Use only these status values:
+Use unit statuses `reviewed`, `needs-review`, `failed` and source statuses `verified`, `reconstructed`, `needs-review`. Set the unit to `needs-review` when a source result or Agent Representation has an Evidence Gap. Set it to `failed` only when owned evidence cannot be inspected or the result is structurally incomplete.
 
-- unit: `reviewed`, `needs-review`, `failed`;
-- page: `verified`, `reconstructed`, `needs-review`.
-
-Set the unit to `needs-review` when any page has an Evidence Gap. Set it to `failed` only when required owned pages could not be inspected or the result is structurally incomplete.
-
-Write only the result path assigned by the Coordinator. Do not edit shared Markdown, assets, manifests, or another result.
-
+Write only the assigned result path. Do not edit Markdown, manifests, shared assets, object inventories, or another result.

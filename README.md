@@ -21,19 +21,19 @@ Currently built for the [Claude Code](https://docs.claude.com/en/docs/claude-cod
 
 | Skill · 技能 | Description · 说明 |
 | --- | --- |
-| [**document-to-markdown-visual-qa**](./skills/document-to-markdown-visual-qa) | Convert born-digital PDFs to **evidence-backed** Markdown with immutable MarkItDown baselines, rendered-page visual review, parallel subagents, resumable manifests, and deterministic QA. · 将原生数字 PDF 转换为**有证据支撑**的 Markdown：不可变 MarkItDown 基线 + 渲染页面视觉复核 + 并行子代理 + 可断点续跑的清单 + 确定性 QA。 |
+| [**document-to-markdown-visual-qa**](./skills/document-to-markdown-visual-qa) | Convert PDF, DOCX, PPTX, XLSX, and XLS into **evidence-backed** Reviewed Markdown plus text-complete Agent Markdown. · 将 PDF、Word、PowerPoint 和 Excel 转换为**有证据支撑**的审阅版 Markdown 与无需视觉的 Agent Markdown。 |
 
 ---
 
 ## ✨ Featured skill: Document to Markdown Visual QA
 
-The headline problem: **off-the-shelf PDF→Markdown tools produce junk on real documents.** Headings get flattened to plain text, tables get shattered into misaligned fragments, figures are dropped (only the caption survives), hard line-wraps split every sentence, and page headers/footers (e.g. `Page X of Y`, running chapter titles) are scattered through the body. The result reads terribly for both humans and RAG pipelines.
+The headline problem: **off-the-shelf document→Markdown tools lose structure and visual meaning.** PDF headings flatten, Word tables fragment, slide reading order disappears, workbook formulas collapse into displayed values, and figures become inaccessible to text-only agents.
 
-This skill fixes that with a **treat-every-parser-output-as-a-candidate** design: a parser builds the first draft, then visual workers compare that draft **page-by-page against the rendered images** and file evidence-backed revisions. Nothing is guessed — every change cites what's visible on the source page.
+This skill fixes that with a **treat-every-parser-output-as-a-candidate** design: a parser builds the first draft, then visual workers compare format-native units—pages, Word blocks, slides, or sheet ranges—against structural and rendered evidence. Nothing is guessed; every revision cites a source locator.
 
-> 核心问题：**现成的 PDF→Markdown 工具在真实文档上效果很差。** 标题被拍平成普通文本，表格被打碎成错位片段，图片被丢弃（只剩题注），硬换行把每句话切成两半，页眉页脚（如 `Page X of Y`、反复出现的章节标题）散落在正文里。无论给人读还是喂给 RAG 都很难用。
+> 核心问题：**现成的文档→Markdown 工具会丢失结构和视觉语义。** PDF 标题被拍平、Word 表格破碎、幻灯片阅读顺序消失、Excel 公式只剩显示值，图片对纯文本 Agent 更是不可见。
 >
-> 本技能用「把每个解析器输出都当作候选稿」的设计来修复：先用解析器生成初稿，再让视觉复核 worker **逐页对照渲染图**，提交有证据支撑的修订。不做臆测——每一处改动都注明在源页面上的可见依据。
+> 本技能用「把每个解析器输出都当作候选稿」的设计来修复：先生成初稿，再让视觉复核 worker 按页面、Word 内容块、幻灯片或工作表区域对照结构与渲染证据。不做臆测——每一处改动都绑定来源定位。
 
 ### Real before / after · 真实前后对比
 
@@ -108,16 +108,23 @@ The skill does **not** auto-install anything. Its preflight step reports what's 
 
 ```bash
 pip install markitdown pypdf pdfplumber
-# Plus a renderer (any one) · 再加任意一个渲染后端:
+# PDF renderer (any one) · PDF 渲染后端任选其一:
 pip install pymupdf        # or: pip install pypdfium2
+
+# Office structural extraction · Office 结构提取
+pip install python-docx python-pptx openpyxl xlrd
 ```
+
+Office visual QA uses the first backend that passes a real export probe: Microsoft Office, WPS Office, or LibreOffice. Merely finding an installed executable is not considered proof that rendering works. · Office 视觉校验会依次探测 Microsoft Office、WPS Office、LibreOffice；只有真实打开并成功导出才算可用。
+
+Legacy `.doc` and `.ppt` are not direct supported inputs, and this skill does not yet automate their conversion. A user may manually convert an isolated copy with a trusted Office application, then submit the resulting DOCX/PPTX as a new input while retaining the original hash and conversion provenance. · 旧 `.doc`、`.ppt` 暂不作为直接支持的输入，本技能目前也不会自动转换。用户可以自行用可信 Office 应用转换隔离副本，再把所得 DOCX/PPTX 作为新输入，并保留原文件哈希与转换来源。
 
 ### 4. Use it · 使用
 
 In Claude Code, just describe the task naturally and the skill loads itself:
 
-> *"Convert `paper.pdf` to clean Markdown and visually verify it."*
-> *"把 paper.pdf 转成干净的 Markdown 并做视觉校验。"*
+> *"Convert `paper.pdf` to Reviewed and Agent Markdown and visually verify both."*
+> *"把 report.docx / deck.pptx / model.xlsx 转成审阅版与无视觉 Agent 版 Markdown。"*
 
 Or invoke it explicitly. The skill walks you through an 8-step pipeline (preflight → baseline → render → partition → visual review → merge → validate → status). See the skill's own [`SKILL.md`](./skills/document-to-markdown-visual-qa/SKILL.md) for the full procedure.
 
@@ -126,17 +133,17 @@ Or invoke it explicitly. The skill walks you through an 8-step pipeline (preflig
 ## 🧠 How it works · 工作原理
 
 ```
-   PDF
+ PDF / DOCX / PPTX / XLSX / XLS
     │
     ▼
  ┌──────────────────────────────────────────────────────────┐
  │ 1. Preflight    check deps + pick a visual route         │
  │ 2. Baseline     MarkItDown → document.raw.md (immutable) │
- │                 + page manifest (sha256-keyed, resumable)│
- │ 3. Render       every page → PNG + per-page text         │
- │ 4. Partition    split into 6–12 page Review Units        │
+ │                 + native manifest (sha256-keyed, resume) │
+ │ 3. Adapt        pages / blocks / slides / sheet ranges   │
+ │ 4. Render       probed local backend → visual evidence   │
  │ 5. Visual       N parallel workers compare their owned   │
- │    workers      pages vs. rendered images → evidence-    │
+ │    workers      native units vs. evidence → evidence-    │
  │                 backed revisions (schema-strict JSON)    │
  │ 6. Merge        Coordinator applies revisions → reviewed │
  │ 7. Validate     coverage + structure + furniture +       │
@@ -145,25 +152,27 @@ Or invoke it explicitly. The skill walks you through an 8-step pipeline (preflig
  └──────────────────────────────────────────────────────────┘
     │
     ▼
- document.reviewed.md  +  document.qa.json
+ document.reviewed.md + document.agent.md + document.qa.json
 ```
 
 Key design choices · 关键设计:
 
 - **Immutable baseline** · The MarkItDown output (`document.raw.md`) is never modified — it's the reference. All improvements land in `document.reviewed.md`. · 不可变基线：MarkItDown 原始输出永不改动，作为参照，所有改进写入 reviewed 稿。
 - **Evidence-backed, never guessed** · Every revision cites a visible source fact. Unreadable symbols become an *Evidence Gap*, not a hallucination. · 每处修订都引用源页面可见依据；看不清的符号记为「证据缺口」而非模型幻觉。
-- **Parallel by construction** · Review Units are uniquely owned (no page is reviewed by two workers, none is missed), and concurrency stays within the user/visual-backend limit. · 天然并行：每个页面唯一归属一个 worker，并发数受用户与视觉后端上限约束。
+- **Parallel by construction** · Review Units are uniquely owned (no page, block, slide, or sheet range is reviewed twice or missed), and concurrency stays within the user/visual-backend limit. · 天然并行：页面、内容块、幻灯片或工作表区域均唯一归属一个 worker，并发数受用户与视觉后端上限约束。
 - **Resumable** · A sha256-keyed manifest means re-running a partially-done doc skips finished pages and picks up where it stopped. · 可断点续跑：以 sha256 为键的清单让重跑自动跳过已完成页。
 - **Deterministic QA** · Coverage, heading count, table structure, broken image links, and repeated furniture are all checked by code — not vibes. · 确定性 QA：覆盖率、标题数、表格结构、失效图片链接、残留页眉页脚全由代码校验，而非凭感觉。
+- **Text-complete Agent Markdown** · Every meaningful visual gets an evidence-backed table, Mermaid relationship encoding, or structured description so a non-visual agent can reason about it. · 文本完备 Agent 版：每个有意义的视觉对象都有表格、Mermaid 关系编码或结构化描述。
 
 ### Outputs · 产物
 
 ```
 <doc>/
 ├── document.raw.md          # immutable MarkItDown baseline · 不可变基线
-├── document.reviewed.md     # final, cleaned Markdown · 最终成果
+├── document.reviewed.md     # visually reviewed Markdown · 视觉审阅版
+├── document.agent.md        # text-complete derivative · 无视觉 Agent 版
 ├── document.qa.md  / .json  # QA report (status, checks, gaps) · QA 报告
-├── document.manifest.json   # source hash + page index · 源哈希与页面索引
+├── document.manifest.json   # source hash + native locator index · 源哈希与原生定位索引
 └── assets/                  # extracted figures · 提取的图片
 ```
 

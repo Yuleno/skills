@@ -8,5 +8,9 @@
 *.gif  binary
 *.webp binary
 *.pdf  binary
+*.docx binary
+*.pptx binary
+*.xlsx binary
+*.xls  binary
 *.ico  binary
 *.zip  binary
